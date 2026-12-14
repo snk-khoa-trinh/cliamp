@@ -660,7 +660,7 @@ func (m *Model) runtimePlaylist() string {
 }
 
 func (m *Model) runtimeSnapshot() ipc.RuntimeSnapshot {
-	snapshot := ipc.RuntimeSnapshot{Playlist: m.runtimePlaylist(), Device: m.audioDevice}
+	snapshot := ipc.RuntimeSnapshot{Playlist: m.runtimePlaylist(), Device: m.audioDevice, Buffering: m.buffering}
 	if m.ipcRuntime != nil {
 		snapshot.Revision = m.ipcRuntime.revision
 	}

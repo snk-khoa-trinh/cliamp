@@ -83,11 +83,15 @@ func (m *Model) playbackState() (playlist.Track, playback.State) {
 			status = playback.StatusPlaying
 		}
 	}
+	if m.buffering {
+		status = playback.StatusPaused
+	}
 	track, _ := m.currentPlaybackTrack()
 	artist, title := m.resolveTrackDisplay(track)
 	position, duration := m.cachedClock()
 	return track, playback.State{
-		Status: status,
+		Status:    status,
+		Buffering: m.buffering,
 		Track: playback.Track{
 			Title:       title,
 			Artist:      artist,

@@ -43,6 +43,7 @@ type Track struct {
 
 type State struct {
 	Status      Status
+	Buffering   bool // incoming track is not yet the pipeline producing audio
 	Track       Track
 	VolumeDB    float64
 	VolumeMinDB float64 // engine volume floor in dB

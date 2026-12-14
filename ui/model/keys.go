@@ -36,6 +36,7 @@ func (m *Model) quit() tea.Cmd {
 	}
 
 	m.flushPendingSpeedSave()
+	m.flushPendingVolumeSave()
 	m.flushPendingEQSave()
 	// Quit leaves the track that plays, as s does, so it can scrobble.
 	m.leaveTrack(m.player.PositionAndDuration())

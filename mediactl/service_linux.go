@@ -49,12 +49,13 @@ type Service struct {
 	// reason that it reads volFloor without mu.
 	volSet atomic.Bool
 
-	lastStatus  playback.Status
-	lastTrack   playback.Track
-	lastVol     float64
-	lastCanSeek bool
-	trackSeq    int64           // bumped on each track change
-	trackID     dbus.ObjectPath // current track's MPRIS object path
+	lastStatus    playback.Status
+	lastTrack     playback.Track
+	lastVol       float64
+	lastCanSeek   bool
+	lastBuffering bool
+	trackSeq      int64           // bumped on each track change
+	trackID       dbus.ObjectPath // current track's MPRIS object path
 }
 
 const introspectXML = `
@@ -80,6 +81,7 @@ const introspectXML = `
     <method name="SetPosition"><arg direction="in" type="o"/><arg direction="in" type="x"/></method>
     <signal name="Seeked"><arg type="x"/></signal>
     <property name="PlaybackStatus" type="s" access="read"/>
+    <property name="Buffering" type="b" access="read"/>
     <property name="Rate" type="d" access="read"/>
     <property name="Metadata" type="a{sv}" access="read"/>
     <property name="Volume" type="d" access="readwrite"/>
@@ -255,7 +257,9 @@ func newService(conn *dbus.Conn, send func(tea.Msg)) (*Service, error) {
 		},
 		"org.mpris.MediaPlayer2.Player": {
 			"PlaybackStatus": {Value: string(playback.StatusStopped), Writable: false, Emit: prop.EmitTrue},
-			"Metadata":       {Value: makeMetadata(playback.Track{}, svc.trackID), Writable: false, Emit: prop.EmitTrue},
+			// Optional cliamp extension: metadata can name a track while its decoder still opens.
+			"Buffering": {Value: false, Writable: false, Emit: prop.EmitTrue},
+			"Metadata":  {Value: makeMetadata(playback.Track{}, svc.trackID), Writable: false, Emit: prop.EmitTrue},
 			"Volume": {Value: svc.lastVol, Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
 				v, ok := c.Value.(float64)
 				if !ok {
@@ -386,6 +390,11 @@ func (s *Service) Update(state playback.State) {
 		return
 	}
 
+	// Enter loading only after its paused/zero snapshot is complete, and leave it before publishing
+	// the ready clock. A concurrent GetAll must never pair Buffering=true with the outgoing clock.
+	if !state.Buffering && s.lastBuffering {
+		s.publish("Buffering", false)
+	}
 	if state.Status != s.lastStatus {
 		s.publish("PlaybackStatus", string(state.Status))
 		s.lastStatus = state.Status
@@ -408,6 +417,10 @@ func (s *Service) Update(state playback.State) {
 	}
 
 	s.publish("Position", state.Position.Microseconds())
+	if state.Buffering && !s.lastBuffering {
+		s.publish("Buffering", true)
+	}
+	s.lastBuffering = state.Buffering
 
 	if state.Seekable != s.lastCanSeek {
 		s.publish("CanSeek", state.Seekable)

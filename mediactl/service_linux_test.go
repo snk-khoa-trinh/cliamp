@@ -41,6 +41,57 @@ func newTestService(t *testing.T, send func(tea.Msg)) *Service {
 	return svc
 }
 
+func TestBufferingPropertyTracksDecoderReadiness(t *testing.T) {
+	const iface = "org.mpris.MediaPlayer2.Player"
+	svc := newTestService(t, func(tea.Msg) {})
+	loading := playback.State{Status: playback.StatusPaused, Buffering: true, Track: playback.Track{Title: "Incoming"}}
+	svc.Update(loading)
+	if !svc.props.GetMust(iface, "Buffering").(bool) || svc.props.GetMust(iface, "PlaybackStatus") != "Paused" || svc.props.GetMust(iface, "Position") != int64(0) {
+		t.Fatal("MPRIS did not publish the frozen loading state")
+	}
+	ready := loading
+	ready.Buffering = false
+	ready.Status = playback.StatusPlaying
+	svc.Update(ready)
+	if svc.props.GetMust(iface, "Buffering").(bool) || svc.props.GetMust(iface, "PlaybackStatus") != "Playing" {
+		t.Fatal("MPRIS did not publish playback readiness")
+	}
+}
+
+func TestConcurrentReadersNeverSeeLoadingWithTheOutgoingClock(t *testing.T) {
+	const iface = "org.mpris.MediaPlayer2.Player"
+	svc := newTestService(t, func(tea.Msg) {})
+	stop, done := make(chan struct{}), make(chan struct{})
+	invalid := make(chan map[string]dbus.Variant, 1)
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			all, _ := svc.props.GetAll(iface)
+			if all["Buffering"].Value().(bool) &&
+				(all["PlaybackStatus"].Value() != "Paused" || all["Position"].Value() != int64(0)) {
+				invalid <- all
+				return
+			}
+		}
+	}()
+	for range 1000 {
+		svc.Update(playback.State{Status: playback.StatusPlaying, Position: 30 * time.Second})
+		svc.Update(playback.State{Status: playback.StatusPaused, Buffering: true})
+	}
+	close(stop)
+	<-done
+	select {
+	case snapshot := <-invalid:
+		t.Fatalf("mixed loading and outgoing playback state: %v", snapshot)
+	default:
+	}
+}
+
 // returnsWithin fails the test when fn does not return within 2 seconds.
 func returnsWithin(t *testing.T, what string, fn func()) {
 	t.Helper()

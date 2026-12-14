@@ -6,8 +6,9 @@ import (
 )
 
 const (
-	speedSaveDebounce = time.Second
-	eqSaveDebounce    = time.Second
+	speedSaveDebounce  = time.Second
+	volumeSaveDebounce = time.Second
+	eqSaveDebounce     = time.Second
 )
 
 // SetEQPreset sets a built-in preset by name. Supplying bands selects the
@@ -149,6 +150,26 @@ func (m *Model) flushPendingSpeedSave() {
 	}
 	m.speedSaveAfter = 0
 	m.saveSpeed()
+}
+
+// Volume changes take effect immediately. Save the actual, clamped engine level once the adjustment
+// settles, and flush on quit so changing the volume just before closing is remembered too.
+func (m *Model) tickPendingVolumeSave(dt time.Duration) {
+	if m.volumeSaveAfter <= 0 {
+		return
+	}
+	m.volumeSaveAfter -= dt
+	if m.volumeSaveAfter <= 0 {
+		m.volumeSaveAfter = 0
+		_ = m.saveConfigFloat("volume", m.player.Volume(), -1)
+	}
+}
+
+func (m *Model) flushPendingVolumeSave() {
+	if m.volumeSaveAfter > 0 {
+		m.volumeSaveAfter = 0
+		_ = m.saveConfigFloat("volume", m.player.Volume(), -1)
+	}
 }
 
 func (m *Model) tickPendingEQSave(dt time.Duration) {

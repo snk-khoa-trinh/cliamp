@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -25,7 +26,11 @@ const (
 // queue. The undo of the last queue edit goes, because it restores the old
 // queue.
 func (m *Model) replacePlaylist(tracks []playlist.Track) {
-	m.replacePlaylistAt(tracks, 0)
+	start := 0
+	if m.playlist.Shuffled() && len(tracks) > 0 {
+		start = rand.IntN(len(tracks))
+	}
+	m.replacePlaylistAt(tracks, start)
 }
 
 // replacePlaylistAt is replacePlaylist with the queue positioned on track

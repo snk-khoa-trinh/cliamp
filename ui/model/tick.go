@@ -256,7 +256,7 @@ func (m *Model) isFullyIdle() bool {
 	if !m.reconnect.at.IsZero() {
 		return false
 	}
-	if m.seek.active || m.seek.timer > 0 || m.seek.grace > 0 || m.speedSaveAfter > 0 || m.eqSaveAfter > 0 {
+	if m.seek.active || m.seek.timer > 0 || m.seek.grace > 0 || m.speedSaveAfter > 0 || m.volumeSaveAfter > 0 || m.eqSaveAfter > 0 {
 		return false
 	}
 	return true
@@ -514,6 +514,7 @@ func (m *Model) tickExpire(now time.Time, dt time.Duration) {
 		m.adjustScroll()
 	}
 	m.tickPendingSpeedSave(dt)
+	m.tickPendingVolumeSave(dt)
 	m.tickPendingEQSave(dt)
 	if m.pendingSeekActive && !m.pendingSeekExpiresAt.IsZero() && !now.Before(m.pendingSeekExpiresAt) {
 		m.pendingSeekActive = false

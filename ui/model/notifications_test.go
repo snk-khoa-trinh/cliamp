@@ -4,9 +4,38 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bjarneo/cliamp/internal/playback"
 	"github.com/bjarneo/cliamp/luaplugin"
 	"github.com/bjarneo/cliamp/playlist"
 )
+
+func TestBufferingPublishesIncomingTrackWithoutAdvancingOldAudioClock(t *testing.T) {
+	change := newPlaybackChange()
+	m := &change.m
+	m.buffering = true
+	m.setPlaybackTrack(playlist.Track{Title: "Incoming", Path: "incoming.mp3", DurationSecs: 240})
+	_, state := m.playbackState()
+	if !state.Buffering || state.Status != playback.StatusPaused || state.Position != 0 || state.Track.Title != "Incoming" || state.Track.Duration != 240*time.Second {
+		t.Fatalf("loading state = %+v", state)
+	}
+	if !m.runtimeSnapshot().Buffering {
+		t.Fatal("IPC did not expose loading")
+	}
+	if !change.engine.IsPlaying() || change.engine.position != 150*time.Second {
+		t.Fatal("test must retain the outgoing audio pipeline")
+	}
+	m.notifyPlaybackChange()
+	m.buffering = false
+	change.engine.position = 0
+	m.clockFresh = false
+	_, ready := m.playbackState()
+	if ready.Buffering || ready.Status != playback.StatusPlaying || ready.Position != 0 {
+		t.Fatalf("ready state = %+v", ready)
+	}
+	if m.runtimeSnapshot().Buffering {
+		t.Fatal("IPC loading did not end")
+	}
+}
 
 // positionCountingEngine counts the reads of the engine position.
 type positionCountingEngine struct {
